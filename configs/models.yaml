@@ -1,0 +1,17 @@
+# Sampling defaults for rlplan.evaluate. Pass the key (or the hf_id) as --model; for a local dir (a merged adapter,
+# or the HF-only Ministral view) pass --model-config <key>. Command-line flags override these values.
+# Both models: plain temperature 1.0 sampling, the same as in GRPO and MOPD training.
+
+gemma-4-e4b:
+  hf_id: google/gemma-4-E4B-it
+  temperature: 1.0
+  top_p: 1.0
+  top_k: 0
+
+# Use the HF-only view from scripts/hf_only_copy.py as --model (with --model-config ministral-3-3b): with the repo id,
+# vLLM loads Mistral's native format and tokenizer.
+ministral-3-3b:
+  hf_id: mistralai/Ministral-3-3B-Reasoning-2512
+  temperature: 1.0
+  top_p: 1.0
+  top_k: 0

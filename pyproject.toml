@@ -1,0 +1,44 @@
+[project]
+name = "rlplan"
+version = "0.1.0"
+description = "Experts, generalists, or distillation? RL post-training recipes for planning"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# The exact stack all training and evaluation runs used (vLLM 0.31 is the newest TRL 1.15 accepts).
+dependencies = [
+    "torch==2.13.0",
+    "torchvision==0.28.0",
+    "torchaudio==2.11.0",
+    "vllm @ https://github.com/vllm-project/vllm/releases/download/v0.31.0/vllm-0.31.0+cu129-cp38-abi3-manylinux_2_28_x86_64.whl",
+    "transformers==5.17.0",
+    "trl==1.15.0",
+    "peft==0.21.2",
+    "accelerate==1.15.0",
+    "datasets==5.1.0",
+    "tensorboard",
+    "pyyaml",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+python-preference = "only-managed"  # Triton compiles against the interpreter's headers
+index-strategy = "unsafe-best-match"
+# vLLM pulls in torchcodec, whose native library needs FFmpeg; without FFmpeg it breaks `import trl`. Text-only
+# training never uses it, and our runs had it uninstalled.
+override-dependencies = ["torchcodec; sys_platform == 'never'"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu129" }
+torchvision = { index = "pytorch-cu129" }
+torchaudio = { index = "pytorch-cu129" }
+
+[[tool.uv.index]]
+name = "pytorch-cu129"
+url = "https://download.pytorch.org/whl/cu129"
+explicit = true
+
+[build-system]
+requires = ["uv_build>=0.7.19,<0.9"]
+build-backend = "uv_build"

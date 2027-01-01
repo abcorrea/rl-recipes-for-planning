@@ -1,0 +1,11 @@
+# Plain single-node DDP with bf16, as in all our runs. Passed explicitly (--config_file) so that a user-level
+# accelerate default (e.g. an FSDP config) is never picked up.
+compute_environment: LOCAL_MACHINE
+distributed_type: MULTI_GPU
+mixed_precision: bf16
+num_machines: 1
+machine_rank: 0
+main_training_function: main
+rdzv_backend: static
+same_network: true
+use_cpu: false

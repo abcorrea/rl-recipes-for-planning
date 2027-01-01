@@ -1,0 +1,2 @@
+IPC 2023 Learning Track, childsnack (https://github.com/ipc2023-learning/benchmarks @ 19d6a8a)
+train = training/easy, test-easy = testing/easy, test-medium = testing/medium
