@@ -94,52 +94,57 @@ def main(argv=None) -> None:
     rank, world = args.shard, args.num_shards
     out = Path(args.output_dir or Path("eval") / args.run_name)
     out.mkdir(parents=True, exist_ok=True)
-
-    from vllm import LLM, SamplingParams
-    tokenizer = AutoTokenizer.from_pretrained(args.model)
-    try:
-        eos = GenerationConfig.from_pretrained(args.model).eos_token_id
-    except OSError:
-        eos = None
-    eos = sorted({*(eos if isinstance(eos, list) else [eos] if eos is not None else []), tokenizer.eos_token_id})
-    llm = LLM(model=args.model, gpu_memory_utilization=0.85, max_model_len=args.max_completion_length + args.max_prompt_length,
-              seed=args.seed * 1000 + rank)
-    params = SamplingParams(temperature=args.temperature, top_p=args.top_p, top_k=args.top_k or -1,
-                            max_tokens=args.max_completion_length, stop_token_ids=eos)
-
+    # Register this shard before loading vLLM so shard 0 waits for it even on short runs.
     rows = list(build_dataset(args.tasks_dir, first=args.first))
     done = {(r["domain"], r["task"], r["sample"]) for r in read_samples(out)}
     jobs = [(r, s) for r in rows for s in range(args.samples) if (r["domain"], r["task"], s) not in done]
     (out / f"rank{rank}.done").unlink(missing_ok=True)  # if you re-run with fewer shards, delete stale rank*.done
     sink = (out / f"samples-rank{rank}.jsonl").open("a")
-    if sink.tell():
-        sink.write("\n")  # end a partial last line from a killed run; blank lines are skipped
-    # Strided, not contiguous: tasks are sorted by size, so contiguous shards would give the last shard all the
-    # long generations.
-    mine = jobs[rank::world]
-    for i in range(0, len(mine), args.batch):
-        chunk = mine[i:i + args.batch]
-        t0 = time.time()
-        all_prompt_ids = [tokenizer.apply_chat_template(r["prompt"], add_generation_prompt=True, enable_thinking=True,
-                                                        tokenize=True, return_dict=False) for r, _ in chunk]
-        outs = llm.generate([{"prompt_token_ids": p} for p in all_prompt_ids], params, use_tqdm=False)
-        seconds = time.time() - t0
-        for (row, sample), o, prompt_ids in zip(chunk, outs, all_prompt_ids):
-            ids = list(o.outputs[0].token_ids)
-            thinking, answer = split_thinking(tokenizer, ids, prompt_ids)
-            result, plan = score(answer, row["domain_pddl"], row["task_pddl"])
-            sink.write(json.dumps({
-                "domain": row["domain"], "task": row["task"], "sample": sample, "solved": result.solved,
-                "reason": result.reason, "plan_len": len(plan), "prompt_tokens": len(prompt_ids),
-                "completion_tokens": len(ids), "truncated": len(ids) >= args.max_completion_length,
-                "chunk_seconds": round(seconds, 1), "answer": answer, "thinking": thinking,
-            }) + "\n")
-        sink.flush()
-        print(f"[shard {rank}] {i + len(chunk)}/{len(mine)}", flush=True)
-    sink.close()
+    try:
+        if sink.tell():
+            sink.write("\n")  # end a partial last line from a killed run; blank lines are skipped
+
+        from vllm import LLM, SamplingParams
+        tokenizer = AutoTokenizer.from_pretrained(args.model)
+        try:
+            eos = GenerationConfig.from_pretrained(args.model).eos_token_id
+        except OSError:
+            eos = None
+        eos = sorted({*(eos if isinstance(eos, list) else [eos] if eos is not None else []), tokenizer.eos_token_id})
+        llm = LLM(model=args.model, gpu_memory_utilization=0.85,
+                  max_model_len=args.max_completion_length + args.max_prompt_length,
+                  seed=args.seed * 1000 + rank)
+        params = SamplingParams(temperature=args.temperature, top_p=args.top_p, top_k=args.top_k or -1,
+                                max_tokens=args.max_completion_length, stop_token_ids=eos)
+
+        # Strided, not contiguous: tasks are sorted by size, so contiguous shards would give the last shard all the
+        # long generations.
+        mine = jobs[rank::world]
+        for i in range(0, len(mine), args.batch):
+            chunk = mine[i:i + args.batch]
+            t0 = time.time()
+            all_prompt_ids = [tokenizer.apply_chat_template(r["prompt"], add_generation_prompt=True,
+                                                            enable_thinking=True, tokenize=True, return_dict=False)
+                              for r, _ in chunk]
+            outs = llm.generate([{"prompt_token_ids": p} for p in all_prompt_ids], params, use_tqdm=False)
+            seconds = time.time() - t0
+            for (row, sample), o, prompt_ids in zip(chunk, outs, all_prompt_ids):
+                ids = list(o.outputs[0].token_ids)
+                thinking, answer = split_thinking(tokenizer, ids, prompt_ids)
+                result, plan = score(answer, row["domain_pddl"], row["task_pddl"])
+                sink.write(json.dumps({
+                    "domain": row["domain"], "task": row["task"], "sample": sample, "solved": result.solved,
+                    "reason": result.reason, "plan_len": len(plan), "prompt_tokens": len(prompt_ids),
+                    "completion_tokens": len(ids), "truncated": len(ids) >= args.max_completion_length,
+                    "chunk_seconds": round(seconds, 1), "answer": answer, "thinking": thinking,
+                }) + "\n")
+            sink.flush()
+            print(f"[shard {rank}] {i + len(chunk)}/{len(mine)}", flush=True)
+    finally:
+        sink.close()
     (out / f"rank{rank}.done").touch()
     if rank == 0:
-        # Wait only for shards running in this dir (each opens its samples file before generating), so a shard
+        # Wait only for shards running in this dir (each opens its samples file before loading vLLM), so a shard
         # re-run on its own to finish missing samples does not wait forever for the others.
         while not all((out / f"rank{i}.done").exists() for i in range(world)
                       if (out / f"samples-rank{i}.jsonl").exists()):
@@ -152,8 +157,8 @@ def main(argv=None) -> None:
         summary = {
             "tasks": n, "samples": args.samples, "model": args.model,
             # avg@k = mean solve rate over the k samples; pass@k = fraction of tasks solved by at least one
-            f"avg@{args.samples}": sum(sum(v) / len(v) for v in per_task.values()) / n,
-            f"pass@{args.samples}": sum(any(v) for v in per_task.values()) / n,
+            f"avg@{args.samples}": (sum(sum(v) / len(v) for v in per_task.values()) / n) if n else 0.0,
+            f"pass@{args.samples}": (sum(any(v) for v in per_task.values()) / n) if n else 0.0,
         }
         (out / "summary.json").write_text(json.dumps(summary, indent=2))
         print(json.dumps(summary, indent=2))

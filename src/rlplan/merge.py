@@ -25,7 +25,10 @@ LOCAL_FILES = ("tokenizer.json", "tokenizer_config.json", "special_tokens_map.js
 
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--model", default=None, help="default: the adapter's base_model_name_or_path")
+    p.add_argument("--model", default=None,
+                   help="default: the adapter's base_model_name_or_path (for Ministral adapters downloaded from the "
+                        "Hub, pass the local HF-only view from scripts/hf_only_copy.py so its tokenizer files are "
+                        "copied as-is)")
     p.add_argument("--adapter", required=True)
     p.add_argument("--out", required=True)
     args = p.parse_args(argv)

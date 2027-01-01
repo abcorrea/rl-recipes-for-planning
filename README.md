@@ -60,7 +60,7 @@ Compute we used (training loop only, one run of each recipe):
 |---|---|---|---|
 | Gemma generalist, 20 epochs | 8 H100 | 166 h | 1,329 |
 | Gemma 8 experts, 20 epochs | 8 H100 each (transport 4) | 76 h summed | 534 |
-| Gemma 8 experts, epochs 21–30 (Exp+) | 8 H100 each (transport 4) | 46 h summed | 315 |
+| Gemma 8 experts, epochs 21–30 (Exp+) | 8 H100 each (transport 4) | 49 h summed | 343 |
 | Gemma 8 experts, one prompt per update (ExpUpd) | 8 H100 or H200 each | 223 h summed | 1,780 |
 | Gemma distilled generalist, 10 epochs | 8 H200 | 26 h | 208 |
 | Ministral generalist, 20 epochs | 8 H200 | 73 h | 587 |
@@ -268,7 +268,9 @@ merge() { CUDA_VISIBLE_DEVICES= .venv/bin/python -m rlplan.merge --adapter $1 --
 ALL="blocksworld childsnack ferry floortile miconic satellite spanner transport"
 ```
 
-Run from the repository root (a Ministral adapter records the relative path of the HF-only view as its base model):
+Run from the repository root (a locally trained Ministral adapter records the relative path of the HF-only view as its
+base model; when merging a Ministral adapter downloaded from Hugging Face, pass `--model $MODEL` pointing at the
+HF-only view so its tokenizer files are copied as-is):
 
 ```bash
 evaluate_model base $MODEL $ALL                              # base model, no merge
@@ -289,7 +291,7 @@ Then print the tables (tasks solved per domain; for repeated training runs named
 seed and the mean ± sample standard deviation):
 
 ```bash
-python scripts/aggregate.py eval
+uv run python scripts/aggregate.py eval
 ```
 
 Notes on exact reproduction:
@@ -315,6 +317,19 @@ configs/ddp.yaml         accelerate config: single-node DDP, bf16
 scripts/hf_only_copy.py  HF-only view of the Ministral repo
 scripts/aggregate.py     tables of tasks solved from evaluation runs
 benchmarks/              IPC 2023 Learning Track, 8 domains
+```
+
+## Citation
+
+```bibtex
+@misc{correa2026rlrecipes,
+  title         = {Experts, Generalists, or Distillation? Reinforcement Learning Post-Training Recipes for Planning},
+  author        = {Augusto B. Corr{\^e}a and Luckeciano C. Melo and Andr{\'e} G. Pereira and Levi H. S. Lelis},
+  year          = {2026},
+  eprint        = {2612.36734},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.AI},
+}
 ```
 
 ## Licence
