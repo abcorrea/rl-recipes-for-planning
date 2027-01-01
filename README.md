@@ -322,7 +322,7 @@ benchmarks/              IPC 2023 Learning Track, 8 domains
 ## Citation
 
 ```bibtex
-@misc{correa2026rlrecipes,
+@misc{correa-et-al-arxiv2026,
   title         = {Experts, Generalists, or Distillation? Reinforcement Learning Post-Training Recipes for Planning},
   author        = {Augusto B. Corr{\^e}a and Luckeciano C. Melo and Andr{\'e} G. Pereira and Levi H. S. Lelis},
   year          = {2026},
